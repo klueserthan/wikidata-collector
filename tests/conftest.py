@@ -66,6 +66,45 @@ def organization_binding(
     return binding
 
 
+def affiliation_binding(
+    person: str = "Q567",
+    organization: str = "Q49762",
+    organization_label: str = "Christian Democratic Union",
+    property: str = "P102",
+    statement: Optional[str] = None,
+    start: Optional[str] = None,
+    end: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Build one SPARQL result row of the affiliations query.
+
+    Args:
+        person: Person QID; becomes the ``person`` IRI.
+        organization: Organization QID; becomes the ``organization`` IRI.
+        organization_label: Value for ``organizationLabel``.
+        property: The PID bound to ``property``.
+        statement: Statement id; defaults to one derived from the other
+            arguments, so distinct spells get distinct statements.
+        start: ``startDate`` value (P580); ``None`` leaves it unbound.
+        end: ``endDate`` value (P582); ``None`` leaves it unbound.
+
+    Returns:
+        One binding row.
+    """
+    statement_id = statement or f"{person}-{property}-{organization}-{start}-{end}"
+    binding: Dict[str, Any] = {
+        "statement": {"value": f"{WIKIDATA_ENTITY_PREFIX}statement/{statement_id}"},
+        "person": {"value": f"{WIKIDATA_ENTITY_PREFIX}{person}"},
+        "property": {"value": property},
+        "organization": {"value": f"{WIKIDATA_ENTITY_PREFIX}{organization}"},
+        "organizationLabel": {"value": organization_label},
+    }
+    if start is not None:
+        binding["startDate"] = {"value": start}
+    if end is not None:
+        binding["endDate"] = {"value": end}
+    return binding
+
+
 def make_config(**overrides: Any) -> WikidataCollectorConfig:
     """Build a config with test-friendly defaults.
 

@@ -32,12 +32,14 @@ from .config import RETRYABLE_STATUS_CODES, WikidataCollectorConfig
 from .constants import ORGANIZATION_TYPE_MAPPINGS
 from .exceptions import (
     InvalidFilterError,
+    InvalidQIDError,
     ProxyMisconfigurationError,
     ProxyUnavailableError,
     QueryExecutionError,
     UpstreamUnavailableError,
 )
 from .models import (
+    AffiliationRecord,
     PublicFigureNormalizedRecord,
     PublicFigureWikiRecord,
     PublicOrganizationNormalizedRecord,
@@ -45,12 +47,17 @@ from .models import (
     normalize_bindings,
 )
 from .proxy import ProxyManager, validate_proxy_list
+from .query_builders.affiliations_query_builder import (
+    build_affiliations_query,
+    resolve_affiliation_property,
+)
 from .query_builders.figures_query_builder import build_public_figures_query
 from .query_builders.organizations_query_builder import (
     build_public_organizations_query,
     resolve_organization_type,
 )
 from .query_builders.social_handles_query_builder import build_social_handles_query
+from .security import validate_qid
 
 logger = logging.getLogger(__name__)
 
@@ -376,6 +383,100 @@ def _merge_social_bindings(
         else:
             merged.append(page_row)
     return merged
+
+
+def _require_string_list(name: str, value: Any) -> List[str]:
+    """Check that an input is a list of strings and return it.
+
+    A bare string is rejected: Python would otherwise iterate its characters as
+    if each were an entry. Other iterables are rejected too, so a one-shot
+    generator cannot be drained by validation before the query is built.
+
+    Args:
+        name: The parameter name, for the error message.
+        value: The caller's input.
+
+    Returns:
+        ``value``, unchanged.
+
+    Raises:
+        InvalidFilterError: If ``value`` is not a list, or holds a non-string.
+    """
+    if not isinstance(value, list):
+        raise InvalidFilterError(f"{name} must be a list of strings, got {type(value).__name__}")
+    for entry in value:
+        if not isinstance(entry, str):
+            raise InvalidFilterError(f"{name} entries must be strings, got {entry!r}")
+    return value
+
+
+def _validate_affiliation_inputs(person_qids: Any, properties: Any) -> Tuple[List[str], List[str]]:
+    """Validate and canonicalize `iterate_affiliations` inputs, all before any query.
+
+    Args:
+        person_qids: The caller's person QIDs.
+        properties: The caller's affiliation properties (mapping keys or PIDs).
+
+    Returns:
+        ``(qids, pids)``: stripped person QIDs and resolved PIDs, each
+        de-duplicated in first-appearance order.
+
+    Raises:
+        InvalidFilterError: If either input is not a list of strings,
+            ``properties`` is empty, or a property is unknown.
+        InvalidQIDError: If a person QID is malformed.
+    """
+    qids: Dict[str, None] = {}
+    for qid in _require_string_list("person_qids", person_qids):
+        try:
+            qids[validate_qid(qid.strip())] = None
+        except ValueError as e:
+            raise InvalidQIDError(str(e)) from e
+
+    if not _require_string_list("properties", properties):
+        raise InvalidFilterError("properties must not be empty")
+    try:
+        pids = {resolve_affiliation_property(value): None for value in properties}
+    except ValueError as e:
+        raise InvalidFilterError(str(e)) from e
+
+    return list(qids), list(pids)
+
+
+def _earliest(a: Optional[datetime], b: Optional[datetime]) -> Optional[datetime]:
+    """Return the earlier of two optional dates, or whichever one is set."""
+    return min(a, b) if a and b else a or b
+
+
+def _latest(a: Optional[datetime], b: Optional[datetime]) -> Optional[datetime]:
+    """Return the later of two optional dates, or whichever one is set."""
+    return max(a, b) if a and b else a or b
+
+
+def _normalize_affiliation_bindings(bindings: List[Dict[str, Any]]) -> List[AffiliationRecord]:
+    """Fold affiliations-query rows into one record per statement (spell).
+
+    A statement carrying several P580 or P582 values expands into several rows;
+    they are folded into one spell spanning the earliest start and the latest
+    end. Distinct statements stay distinct records, in first-appearance order.
+
+    Args:
+        bindings: Rows of `build_affiliations_query`, each binding `?statement`.
+
+    Returns:
+        One AffiliationRecord per distinct statement.
+    """
+    by_statement: Dict[str, AffiliationRecord] = {}
+    for row in bindings:
+        record = AffiliationRecord.from_wikidata(row)
+        statement = row["statement"]["value"]
+        existing = by_statement.get(statement)
+        if existing is None:
+            by_statement[statement] = record
+        else:
+            existing.start_date = _earliest(existing.start_date, record.start_date)
+            existing.end_date = _latest(existing.end_date, record.end_date)
+    return list(by_statement.values())
 
 
 @dataclass(frozen=True)
@@ -1248,3 +1349,42 @@ class WikidataClient:
             max_results=max_results,
             lang=lang,
         )
+
+    def iterate_affiliations(
+        self,
+        *,
+        person_qids: List[str],
+        properties: List[str],
+        lang: str = "en",
+    ) -> Iterator[AffiliationRecord]:
+        """Yield one affiliation record per spell for a set of persons.
+
+        Person QIDs are looked up in `VALUES`-keyed batches of
+        `config.affiliations_batch_size`, one SPARQL request per batch, so a
+        large person set never becomes one oversized query (see
+        docs/adr/0003-affiliations-query.md).
+
+        Args:
+            person_qids: Person QIDs (e.g. ``["Q567"]``).
+            properties: Affiliation properties to read: keys of
+                `AFFILIATION_PROPERTY_MAPPINGS` (``"member_of_political_party"``,
+                ``"employer"``) or the PIDs they map to (``"P102"``, ``"P108"``).
+            lang: Language code for organization labels; falls back to English.
+
+        Yields:
+            AffiliationRecord: One record per non-deprecated statement.
+
+        Raises:
+            InvalidQIDError: If a person QID is malformed.
+            InvalidFilterError: If an input is not a list of strings,
+                ``properties`` is empty, or a property is unknown.
+            QueryExecutionError: If upstream query execution fails
+        """
+        qids, pids = _validate_affiliation_inputs(person_qids, properties)
+        batch_size = self.config.affiliations_batch_size
+        for offset in range(0, len(qids), batch_size):
+            query = build_affiliations_query(qids[offset : offset + batch_size], pids, lang=lang)
+            result, _ = self.execute_sparql_query(query)
+            yield from _normalize_affiliation_bindings(
+                result.get("results", {}).get("bindings", [])
+            )

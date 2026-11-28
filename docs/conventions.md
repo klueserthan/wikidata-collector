@@ -12,12 +12,14 @@ wikidata_collector/
 ├── client.py                # WikidataClient: entity pipeline, retries, pagination
 ├── config.py                # WikidataCollectorConfig (constructor args + env vars)
 ├── constants.py             # COUNTRY_MAPPINGS, TYPE_MAPPINGS, PROFESSION_MAPPINGS,
-│                            #   GENDER_MAPPINGS — the only label→QID translation
+│                            #   GENDER_MAPPINGS, AFFILIATION_PROPERTY_MAPPINGS —
+│                            #   the only label→QID/PID translation
 ├── exceptions.py            # WikidataCollectorError hierarchy
 ├── models.py                # Pydantic record families + normalize_bindings
 ├── proxy.py                 # ProxyManager: rotation, cooldown, SSRF validation
 ├── security.py              # validate_qid, validate_pid, escape_sparql_literal
 └── query_builders/
+    ├── affiliations_query_builder.py
     ├── figures_query_builder.py
     ├── organizations_query_builder.py
     └── social_handles_query_builder.py
@@ -119,7 +121,7 @@ Non-negotiable, and the reason `security.py` carries a 100% coverage floor:
 - Markers: `integration` (full pipeline over mocked HTTP), `iterator`, `live`.
   `live` is deselected by default; opt in with `uv run pytest -m live`.
 - Shared builders live in `tests/conftest.py`: `sparql_response`,
-  `figure_binding`, `organization_binding`, `make_config`, `make_client`,
+  `figure_binding`, `organization_binding`, `affiliation_binding`, `make_config`, `make_client`,
   `figure_page`, `organization_page`. Reach for those before hand-rolling a
   SPARQL envelope.
 - The public surface is pinned by `tests/unit/test_public_api.py`. Changing

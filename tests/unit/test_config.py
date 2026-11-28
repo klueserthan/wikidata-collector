@@ -22,6 +22,7 @@ CONFIG_ENV_VARS = (
     "RETRY_JITTER_INCREMENT",
     "PROXY_DEEP_SLEEP_SECONDS",
     "PROXY_DEEP_SLEEP_MAX_FAILURES",
+    "AFFILIATIONS_BATCH_SIZE",
 )
 
 # Enough threads that an unsynchronised lazy cache loses the race reliably.
@@ -165,6 +166,7 @@ NUMERIC_SETTINGS = [
     ("retry_jitter_increment", "RETRY_JITTER_INCREMENT", 0.2, 0.75, "0.9"),
     ("proxy_deep_sleep_seconds", "PROXY_DEEP_SLEEP_SECONDS", 1800, 17, "900"),
     ("proxy_deep_sleep_max_failures", "PROXY_DEEP_SLEEP_MAX_FAILURES", 3, 5, "7"),
+    ("affiliations_batch_size", "AFFILIATIONS_BATCH_SIZE", 100, 25, "40"),
 ]
 
 
@@ -233,6 +235,12 @@ class TestPrecedence:
         config = WikidataCollectorConfig()
 
         assert getattr(config, kwarg) == default
+
+    @pytest.mark.parametrize("value", [0, -1])
+    def test_affiliations_batch_size_below_one_fails_fast(self, value: int):
+        """A batch of no persons could never make progress."""
+        with pytest.raises(ValueError, match="affiliations_batch_size must be >= 1"):
+            WikidataCollectorConfig(affiliations_batch_size=value)
 
     def test_invalid_env_value_fails_fast(self, monkeypatch: pytest.MonkeyPatch):
         """A non-numeric env var raises instead of being silently swallowed."""

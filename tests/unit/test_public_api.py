@@ -17,6 +17,7 @@ EXPECTED_EXPORTS = {
     "WikidataClient",
     "PublicFigureNormalizedRecord",
     "PublicOrganizationNormalizedRecord",
+    "AffiliationRecord",
     "WikidataCollectorError",
     "InvalidQIDError",
     "EntityNotFoundError",
@@ -81,6 +82,7 @@ class TestClientSurface:
             "get_public_organizations",
             "iterate_public_figures",
             "iterate_public_organizations",
+            "iterate_affiliations",
             "execute_sparql_query",
         ],
     )
@@ -88,7 +90,9 @@ class TestClientSurface:
         """Renaming a public method breaks consumers and must be deliberate."""
         assert callable(getattr(wikidata_collector.WikidataClient, method))
 
-    @pytest.mark.parametrize("method", ["iterate_public_figures", "iterate_public_organizations"])
+    @pytest.mark.parametrize(
+        "method", ["iterate_public_figures", "iterate_public_organizations", "iterate_affiliations"]
+    )
     def test_iterator_arguments_are_keyword_only(self, method: str):
         """Keyword-only filters keep call sites readable and order-independent."""
         parameters = inspect.signature(
@@ -118,6 +122,7 @@ class TestClientSurface:
                 },
             ),
             ("iterate_public_organizations", {"country", "types", "max_results", "lang"}),
+            ("iterate_affiliations", {"person_qids", "properties", "lang"}),
         ],
     )
     def test_iterator_filter_vocabulary_is_stable(self, method: str, expected: set):
@@ -127,3 +132,18 @@ class TestClientSurface:
         ).parameters
 
         assert set(parameters) - {"self"} == expected
+
+
+class TestAffiliationRecordShape:
+    """The affiliation record's fields are what consumers persist."""
+
+    def test_fields_are_the_documented_spell_columns(self):
+        """One record per spell: person, organization, property and its dates."""
+        assert set(wikidata_collector.AffiliationRecord.model_fields) == {
+            "person_qid",
+            "organization_qid",
+            "organization_label",
+            "property",
+            "start_date",
+            "end_date",
+        }

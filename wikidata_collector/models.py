@@ -378,6 +378,51 @@ class PublicOrganizationNormalizedRecord(PublicOrganizationBase):
         )
 
 
+class AffiliationRecord(BaseModel):
+    """One spell of a person's affiliation with an organization.
+
+    Built from one row of build_affiliations_query: a single non-deprecated
+    statement of an affiliation property (e.g. P102 member of political party,
+    P108 employer) on the person, with its P580 / P582 qualifiers as the
+    spell's dates (see docs/adr/0003-affiliations-query.md). Several spells of
+    the same person, organization and property are separate records.
+    """
+
+    person_qid: str  # ?person
+    organization_qid: str  # ?organization
+    organization_label: str  # ?organizationLabel
+    property: str  # ?property, the PID (e.g. "P102")
+    start_date: Optional[datetime] = None  # ?startDate (P580)
+    end_date: Optional[datetime] = None  # ?endDate (P582)
+
+    @classmethod
+    def from_wikidata(cls, item: Dict[str, Any]) -> "AffiliationRecord":
+        """Create an AffiliationRecord from one affiliations-query binding.
+
+        A start or end date that is unbound, or not an ISO date, becomes `None`.
+
+        Args:
+            item: One SPARQL result row of build_affiliations_query.
+
+        Returns:
+            The record for that row.
+
+        Raises:
+            KeyError: If the person, organization, label or property is unbound.
+        """
+        person_qid = item["person"]["value"].split("/")[-1]
+        return cls(
+            person_qid=person_qid,
+            organization_qid=item["organization"]["value"].split("/")[-1],
+            organization_label=item["organizationLabel"]["value"],
+            property=item["property"]["value"],
+            start_date=_parse_date(
+                item.get("startDate", {}).get("value"), person_qid, "start date"
+            ),
+            end_date=_parse_date(item.get("endDate", {}).get("value"), person_qid, "end date"),
+        )
+
+
 @overload
 def normalize_bindings(
     bindings: List[Dict[str, Any]],

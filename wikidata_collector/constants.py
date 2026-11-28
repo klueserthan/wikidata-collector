@@ -121,3 +121,12 @@ SOCIAL_HANDLE_PROPERTIES = {
     "youtube": "P2397",
     "tiktok": "P7085",
 }
+
+# Supported affiliation properties (person -> organization statements read as
+# spells with P580 / P582 qualifiers). Keys are the public `properties`
+# vocabulary (see CONTEXT.md); the mapped PIDs are also accepted directly, and
+# no other PID is. See docs/adr/0003-affiliations-query.md.
+AFFILIATION_PROPERTY_MAPPINGS = {
+    "member_of_political_party": "P102",
+    "employer": "P108",
+}

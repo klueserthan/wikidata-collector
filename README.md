@@ -88,6 +88,24 @@ type, de-duplicated) versus `get_public_organizations` (one combined query).
 
 Supported type keys (15 total): `political_party`, `government_agency`, `municipality`, `media_outlet`, `ngo`, `ministry`, `parliament`, `legislature`, `newspaper`, `broadcaster`, `news_agency`, `international_organization`, `court`, `university`, `trade_union`. Or pass QIDs directly (e.g., `"Q327333"`). See `constants.py` (`ORGANIZATION_TYPE_MAPPINGS`) for the full mapping.
 
+#### `client.iterate_affiliations(...)`
+
+```python
+for spell in client.iterate_affiliations(
+    person_qids=["Q567", "Q61053"],  # Required: person QIDs you already hold
+    properties=["member_of_political_party", "employer"],  # Required: keys or "P102"/"P108"
+    lang="en",  # Optional: language for organization labels (default: "en")
+):
+    print(spell.person_qid, spell.property, spell.organization_qid, spell.start_date)
+```
+
+Yields one `AffiliationRecord` per spell: a person who left and rejoined a
+party gets two records. Person QIDs are looked up in batches of
+`affiliations_batch_size` (default 100), one SPARQL request per batch. Every
+QID and property is validated before any query is built; an unknown property
+raises `InvalidFilterError`, a malformed QID `InvalidQIDError`. See
+[`docs/adr/0003-affiliations-query.md`](docs/adr/0003-affiliations-query.md).
+
 ### Low-Level Page Methods
 
 For manual pagination control. Return `(List[NormalizedRecord], proxy_used_str)`.
@@ -167,7 +185,18 @@ All query methods return Pydantic models. Key fields:
 | `accounts` | `List[AccountEntry]` | Social media accounts |
 | `websites` | `List[WebsiteEntry]` | Associated websites |
 
-Both models have a `.generate_pretty_string()` method for human-readable output and a `.id` property alias for `.qid`.
+### `AffiliationRecord`
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `person_qid` | `str` | Person QID |
+| `organization_qid` | `str` | Organization QID |
+| `organization_label` | `str` | Organization label in requested language |
+| `property` | `str` | Affiliation property PID (`"P102"` or `"P108"`) |
+| `start_date` | `Optional[datetime]` | Spell start (P580), `None` if absent |
+| `end_date` | `Optional[datetime]` | Spell end (P582), `None` if absent |
+
+Both entity models have a `.generate_pretty_string()` method for human-readable output and a `.id` property alias for `.qid`.
 
 **Data aggregation**: SPARQL returns one row per multi-valued field (each occupation, country, etc. produces a separate row). The library automatically groups rows by QID and merges multi-valued fields into lists.
 
@@ -186,6 +215,7 @@ SPARQL_TIMEOUT_SECONDS=60             # Request timeout (default: 60)
 MAX_RETRIES=3                         # Retry attempts (default: 3)
 PROXY_COOLDOWN_SECONDS=300            # Failed proxy cooldown (default: 300)
 DEFAULT_LIMIT=15                      # Page size for iterators (default: 15)
+AFFILIATIONS_BATCH_SIZE=100           # Person QIDs per affiliations query (default: 100)
 ```
 
 ### Programmatic
@@ -289,8 +319,10 @@ wikidata_collector/
 ├── security.py              # QID validation, SPARQL literal escaping
 ├── proxy.py                 # Proxy rotation with failure detection
 └── query_builders/
+    ├── affiliations_query_builder.py
     ├── figures_query_builder.py
-    └── organizations_query_builder.py
+    ├── organizations_query_builder.py
+    └── social_handles_query_builder.py
 ```
 
 ## Development
