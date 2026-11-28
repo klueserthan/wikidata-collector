@@ -150,7 +150,7 @@ def build_public_organizations_query(
         "SELECT ?organization ?organizationLabel ?description\n"
         "       ?typeLabel ?countryLabel\n"
         "       ?foundedDate ?dissolvedDate\n"
-        "       ?image\n"
+        "       ?parentOrganization ?image\n"
         "WHERE {\n"
     )
     query += subquery
@@ -159,6 +159,10 @@ def build_public_organizations_query(
   OPTIONAL { ?organization wdt:P17 ?country. }
   OPTIONAL { ?organization wdt:P571 ?foundedDate. }
   OPTIONAL { ?organization wdt:P576 ?dissolvedDate. }
+  OPTIONAL {
+    ?organization wdt:P749|wdt:P361 ?parentOrganization.
+    FILTER(STRSTARTS(STR(?parentOrganization), "http://www.wikidata.org/entity/Q"))
+  }
   OPTIONAL { ?organization wdt:P18 ?image. }
 
   OPTIONAL {

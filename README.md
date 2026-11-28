@@ -37,6 +37,7 @@ for inst in client.iterate_public_organizations(
     print(f"{inst.qid}: {inst.name}")
     print(f"  Countries: {', '.join(inst.countries)}")
     print(f"  Types: {', '.join(inst.types)}")
+    print(f"  Parent organizations: {', '.join(inst.parent_organizations)}")  # QIDs
 ```
 
 ## API Overview
@@ -164,6 +165,7 @@ All query methods return Pydantic models. Key fields:
 | `image` | `Optional[str]` | Image URL |
 | `countries` | `List[str]` | Country labels |
 | `types` | `List[str]` | Organization type labels |
+| `parent_organizations` | `List[str]` | Parent organization QIDs from P749 (parent organization) and P361 (part of), de-duplicated; empty when none |
 | `accounts` | `List[AccountEntry]` | Social media accounts |
 | `websites` | `List[WebsiteEntry]` | Associated websites |
 
