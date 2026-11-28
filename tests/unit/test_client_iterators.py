@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import pytest
 
-from tests.conftest import sparql_response
+from tests.conftest import organization_binding, sparql_response
 from wikidata_collector import InvalidFilterError, WikidataClient
 from wikidata_collector.config import DEFAULT_LIMIT, WikidataCollectorConfig
 from wikidata_collector.models import (
@@ -391,6 +391,80 @@ class TestOrganizationMultiTypeQueryShape:
         assert [record.qid for record in results] == ["Q1", "Q2", "Q3"]
         # One page query per stream plus one social-handles query per page.
         assert execute.call_count == 4
+
+
+class TestOrganizationParentOrganizations:
+    """Parent organizations (P749 parent organization, P361 part of) arrive on
+    the normalized record as QIDs, through the real fetch -> normalize path
+    (only `execute_sparql_query` is substituted)."""
+
+    @staticmethod
+    def _serve(pages: List[Dict[str, Any]]):
+        """Serve page responses in order; answer social-handle lookups empty."""
+
+        def _execute(query: str, override_proxies: Any = None):
+            if "VALUES ?entity" in query:
+                return sparql_response([]), "direct"
+            return pages.pop(0), "direct"
+
+        return _execute
+
+    def test_parent_qids_are_collected_and_deduplicated_per_organization(self, make_client):
+        """Q8 reached through both P749 and P361, and repeated by row expansion
+        over two types, appears once; an organization without a parent carries
+        an empty list."""
+        client = make_client(default_limit=50)
+        parent = "http://www.wikidata.org/entity/Q8"
+        other_parent = "http://www.wikidata.org/entity/Q9"
+        page = sparql_response(
+            [
+                organization_binding(
+                    "Q1", "SRF", typeLabel="broadcaster", parentOrganization=parent
+                ),
+                organization_binding(
+                    "Q1", "SRF", typeLabel="broadcaster", parentOrganization=other_parent
+                ),
+                organization_binding("Q1", "SRF", typeLabel="company", parentOrganization=parent),
+                organization_binding(
+                    "Q1", "SRF", typeLabel="company", parentOrganization=other_parent
+                ),
+                organization_binding("Q2", "Standalone", typeLabel="broadcaster"),
+            ]
+        )
+
+        with patch.object(client, "execute_sparql_query", side_effect=self._serve([page])):
+            records = list(client.iterate_public_organizations(types=["broadcaster"]))
+
+        assert [record.qid for record in records] == ["Q1", "Q2"]
+        assert records[0].parent_organizations == ["Q8", "Q9"]
+        assert records[0].types == ["broadcaster", "company"]
+        assert records[1].parent_organizations == []
+
+    def test_an_organization_in_two_type_streams_is_yielded_once_with_its_parents(
+        self, make_client
+    ):
+        """De-duplication across type streams still yields the entity once, and
+        the first stream's record keeps its parents."""
+        client = make_client(default_limit=50)
+        parent = "http://www.wikidata.org/entity/Q8"
+        pages = [
+            sparql_response([organization_binding("Q1", "SRF", parentOrganization=parent)]),
+            sparql_response(
+                [
+                    organization_binding("Q1", "SRF", parentOrganization=parent),
+                    organization_binding("Q3", "Other"),
+                ]
+            ),
+        ]
+
+        with patch.object(client, "execute_sparql_query", side_effect=self._serve(pages)):
+            records = list(
+                client.iterate_public_organizations(types=["broadcaster", "media_outlet"])
+            )
+
+        assert [record.qid for record in records] == ["Q1", "Q3"]
+        assert records[0].parent_organizations == ["Q8"]
+        assert records[1].parent_organizations == []
 
 
 class TestDefaultPageSize:

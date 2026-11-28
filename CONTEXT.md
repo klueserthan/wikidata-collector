@@ -15,6 +15,10 @@ Shared vocabulary for wikidata-collector. Use these terms exactly in code, docs,
   absent. Several spells of the same person, organization and property are separate affiliations.
   Not an entity: it is looked up for persons the caller already knows, by QID, and has no entity
   kind.
+- **Parent organization** — an organization another one belongs to, read from P749 (parent
+  organization) and P361 (part of) together. Carried on the organization's Normalized record as
+  `parent_organizations`: a de-duplicated list of QIDs, empty when Wikidata states none. It is
+  record data, not a filter.
 - **Entity kind** — the discriminator string on every model (`"public_figure"` /
   `"public_organization"`).
 
