@@ -15,6 +15,7 @@ import pytest
 from wikidata_collector import WikidataClient
 from wikidata_collector.config import WikidataCollectorConfig
 from wikidata_collector.models import (
+    AffiliationRecord,
     PublicFigureNormalizedRecord,
     PublicOrganizationNormalizedRecord,
 )
@@ -286,3 +287,40 @@ class TestLiveSparqlConnectivity:
             print(f"  Sample result: {first_result.name} (ID: {first_result.id})")
             assert first_result.id is not None, "Result should have an ID"
             assert first_result.name is not None, "Result should have a name"
+
+    def test_iterate_affiliations_live_endpoint(self):
+        """
+        Live smoke test for the affiliations query (docs/adr/0003).
+
+        Verifies:
+        - iterate_affiliations(person_qids=[Angela Merkel, Olaf Scholz],
+          properties=[P102, P108]) works end-to-end against live Wikidata,
+          across two VALUES batches
+        - Merkel's CDU membership (Q567 -P102-> Q49762) comes back as a spell
+          with a parsed start date and an English organization label
+        """
+        config = WikidataCollectorConfig(
+            proxy_list=[],  # No proxies - direct connection only
+            sparql_timeout_seconds=55,
+            max_retries=1,  # Single attempt for live test
+            affiliations_batch_size=1,  # One request per person: exercises batching
+        )
+        client = WikidataClient(config)
+
+        results = list(
+            client.iterate_affiliations(
+                person_qids=["Q567", "Q61053"],
+                properties=["member_of_political_party", "employer"],
+            )
+        )
+
+        assert all(isinstance(r, AffiliationRecord) for r in results)
+        assert {r.person_qid for r in results} == {"Q567", "Q61053"}
+        cdu_spells = [
+            r
+            for r in results
+            if (r.person_qid, r.property, r.organization_qid) == ("Q567", "P102", "Q49762")
+        ]
+        assert cdu_spells, f"Expected Merkel's CDU membership, got {results}"
+        assert cdu_spells[0].organization_label == "Christian Democratic Union"
+        assert any(spell.start_date is not None for spell in cdu_spells)

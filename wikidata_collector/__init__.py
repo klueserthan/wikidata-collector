@@ -19,6 +19,7 @@ from .exceptions import (
     WikidataCollectorError,
 )
 from .models import (
+    AffiliationRecord,
     PublicFigureNormalizedRecord,
     PublicOrganizationNormalizedRecord,
 )
@@ -28,6 +29,7 @@ __all__ = [
     "WikidataClient",
     "PublicFigureNormalizedRecord",
     "PublicOrganizationNormalizedRecord",
+    "AffiliationRecord",
     "WikidataCollectorError",
     "InvalidQIDError",
     "EntityNotFoundError",

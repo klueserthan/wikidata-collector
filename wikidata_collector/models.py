@@ -21,6 +21,21 @@ def _parse_date(date_str: Optional[str], qid: str, field_name: str) -> Optional[
         return None
 
 
+def _entity_qid(entity_iri: Optional[str]) -> Optional[str]:
+    """Return the QID an entity IRI ends in, or None when no IRI is bound.
+
+    Args:
+        entity_iri: A Wikidata entity IRI such as
+            ``http://www.wikidata.org/entity/Q42``, or None.
+
+    Returns:
+        The trailing QID (``"Q42"``), or None.
+    """
+    if not entity_iri:
+        return None
+    return entity_iri.split("/")[-1]
+
+
 def _collect_accounts(record: Any) -> List["AccountEntry"]:
     """Extract social media accounts from a record."""
     accounts = []
@@ -249,6 +264,7 @@ class PublicOrganizationWikiRecord(PublicOrganizationBase):
     dissolved_date: Optional[datetime] = None  # ?dissolvedDate
     country: Optional[str] = None  # ?countryLabel
     type: Optional[str] = None  # ?typeLabel
+    parent_organization: Optional[str] = None  # QID from ?parentOrganization (P749 / P361)
     image: Optional[str] = None  # ?image
     instagram_handle: Optional[str] = None  # ?instagramHandle
     twitter_handle: Optional[str] = None  # ?twitterHandle
@@ -280,6 +296,7 @@ class PublicOrganizationWikiRecord(PublicOrganizationBase):
             ),
             country=item.get("countryLabel", {}).get("value"),
             type=item.get("typeLabel", {}).get("value"),
+            parent_organization=_entity_qid(item.get("parentOrganization", {}).get("value")),
             image=item.get("image", {}).get("value"),
             instagram_handle=item.get("instagramHandle", {}).get("value"),
             twitter_handle=item.get("twitterHandle", {}).get("value"),
@@ -299,6 +316,7 @@ class PublicOrganizationNormalizedRecord(PublicOrganizationBase):
     image: Optional[str] = None
     countries: List[str] = []
     types: List[str] = []
+    parent_organizations: List[str] = []  # QIDs via P749 (parent organization) / P361 (part of)
     websites: List[WebsiteEntry] = []
     accounts: List[AccountEntry] = []
 
@@ -343,6 +361,7 @@ class PublicOrganizationNormalizedRecord(PublicOrganizationBase):
             image=record.image,
             countries=[record.country] if record.country else [],
             types=[record.type] if record.type else [],
+            parent_organizations=[record.parent_organization] if record.parent_organization else [],
             accounts=_collect_accounts(record),
         )
 
@@ -365,6 +384,11 @@ class PublicOrganizationNormalizedRecord(PublicOrganizationBase):
         if new_record.type and new_record.type not in types:
             types.append(new_record.type)
 
+        parent_organizations = existing.parent_organizations.copy()
+        parent = new_record.parent_organization
+        if parent and parent not in parent_organizations:
+            parent_organizations.append(parent)
+
         return cls(
             qid=existing.qid,
             name=existing.name,
@@ -374,7 +398,53 @@ class PublicOrganizationNormalizedRecord(PublicOrganizationBase):
             image=existing.image or new_record.image,
             countries=countries,
             types=types,
+            parent_organizations=parent_organizations,
             accounts=accounts,
+        )
+
+
+class AffiliationRecord(BaseModel):
+    """One spell of a person's affiliation with an organization.
+
+    Built from one row of build_affiliations_query: a single non-deprecated
+    statement of an affiliation property (e.g. P102 member of political party,
+    P108 employer) on the person, with its P580 / P582 qualifiers as the
+    spell's dates (see docs/adr/0003-affiliations-query.md). Several spells of
+    the same person, organization and property are separate records.
+    """
+
+    person_qid: str  # ?person
+    organization_qid: str  # ?organization
+    organization_label: str  # ?organizationLabel
+    property: str  # ?property, the PID (e.g. "P102")
+    start_date: Optional[datetime] = None  # ?startDate (P580)
+    end_date: Optional[datetime] = None  # ?endDate (P582)
+
+    @classmethod
+    def from_wikidata(cls, item: Dict[str, Any]) -> "AffiliationRecord":
+        """Create an AffiliationRecord from one affiliations-query binding.
+
+        A start or end date that is unbound, or not an ISO date, becomes `None`.
+
+        Args:
+            item: One SPARQL result row of build_affiliations_query.
+
+        Returns:
+            The record for that row.
+
+        Raises:
+            KeyError: If the person, organization, label or property is unbound.
+        """
+        person_qid = item["person"]["value"].split("/")[-1]
+        return cls(
+            person_qid=person_qid,
+            organization_qid=item["organization"]["value"].split("/")[-1],
+            organization_label=item["organizationLabel"]["value"],
+            property=item["property"]["value"],
+            start_date=_parse_date(
+                item.get("startDate", {}).get("value"), person_qid, "start date"
+            ),
+            end_date=_parse_date(item.get("endDate", {}).get("value"), person_qid, "end date"),
         )
 
 

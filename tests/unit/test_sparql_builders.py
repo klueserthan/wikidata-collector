@@ -364,6 +364,19 @@ class TestBuildPublicOrganizationsQuery:
         assert "OPTIONAL { ?organization wdt:P571 ?foundedDate" in query
         assert "OPTIONAL { ?organization wdt:P18 ?image" in query
 
+    def test_parent_organization_is_an_optional_p749_or_p361_entity(self):
+        """Parents come from P749 (parent organization) or P361 (part of), are
+        selected as ?parentOrganization, and are restricted to entity IRIs so
+        an "unknown value" statement never reaches normalization as a QID."""
+        query = build_public_organizations_query(types=["political_party"])
+
+        assert "?parentOrganization" in query.split("WHERE")[0]
+        assert (
+            "OPTIONAL {\n    ?organization wdt:P749|wdt:P361 ?parentOrganization.\n"
+            '    FILTER(STRSTARTS(STR(?parentOrganization), "http://www.wikidata.org/entity/Q"))\n'
+            "  }"
+        ) in query
+
     def test_social_handle_optionals_are_not_emitted(self):
         """The five social-handle OPTIONALs trip Wikidata's edge WAF combined
         with this query's SELECT shape (see docs/adr/0002). They must not

@@ -65,6 +65,7 @@ class WikidataCollectorConfig:
         retry_jitter_increment: Optional[float] = None,
         proxy_deep_sleep_seconds: Optional[int] = None,
         proxy_deep_sleep_max_failures: Optional[int] = None,
+        affiliations_batch_size: Optional[int] = None,
     ):
         """Initialize configuration.
 
@@ -92,6 +93,12 @@ class WikidataCollectorConfig:
                 when a single proxy is unavailable (default: 1800 = 30 minutes)
             proxy_deep_sleep_max_failures: Maximum consecutive deep-sleep cycles before raising
                 ProxyUnavailableError (default: 3)
+            affiliations_batch_size: Person QIDs per `iterate_affiliations` query
+                (its VALUES batch); must be >= 1 (default: 100)
+
+        Raises:
+            ValueError: If an environment variable is not numeric, or if
+                `affiliations_batch_size` is below 1.
         """
         self.contact_email = contact_email or os.getenv("CONTACT_EMAIL", "not-provided")
         self.wikidata_sparql_url = wikidata_sparql_url or os.getenv(
@@ -155,6 +162,17 @@ class WikidataCollectorConfig:
             if proxy_deep_sleep_max_failures is not None
             else int(os.getenv("PROXY_DEEP_SLEEP_MAX_FAILURES", "3"))
         )
+
+        # Affiliations query settings
+        self.affiliations_batch_size = (
+            affiliations_batch_size
+            if affiliations_batch_size is not None
+            else int(os.getenv("AFFILIATIONS_BATCH_SIZE", "100"))
+        )
+        if self.affiliations_batch_size < 1:
+            raise ValueError(
+                f"affiliations_batch_size must be >= 1, got {self.affiliations_batch_size}"
+            )
 
     def get_user_agent(self) -> str:
         """Get User-Agent string for Wikidata requests.
