@@ -57,6 +57,7 @@ from .query_builders.organizations_query_builder import (
     resolve_organization_type,
 )
 from .query_builders.social_handles_query_builder import build_social_handles_query
+from .query_builders.web_links_query_builder import build_web_links_query
 from .security import validate_qid
 
 logger = logging.getLogger(__name__)
@@ -952,7 +953,16 @@ class WikidataClient:
             social_query = build_social_handles_query(qids)
             social_result, _ = self.execute_sparql_query(social_query, override_proxies)
             social_bindings = social_result.get("results", {}).get("bindings", [])
-            bindings = _merge_social_bindings(bindings, social_bindings, spec.entity_var)
+            # Official websites and Wikipedia articles come from a third keyed
+            # query (docs/adr/0004-web-links-query.md). Its rows join the
+            # social rows, so each adds one merged row per page row rather
+            # than multiplying with the handles.
+            links_query = build_web_links_query(qids)
+            links_result, _ = self.execute_sparql_query(links_query, override_proxies)
+            links_bindings = links_result.get("results", {}).get("bindings", [])
+            bindings = _merge_social_bindings(
+                bindings, social_bindings + links_bindings, spec.entity_var
+            )
 
         return spec.normalize(bindings), used_proxy
 

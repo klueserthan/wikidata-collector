@@ -226,12 +226,14 @@ class TestIteratePublicOrganizationsPagination:
         social = sparql_response([])
 
         with patch.object(
-            client, "execute_sparql_query", side_effect=[(page, "direct"), (social, "direct")]
+            client,
+            "execute_sparql_query",
+            side_effect=[(page, "direct"), (social, "direct"), (sparql_response([]), "direct")],
         ) as mock:
             results = list(client.iterate_public_organizations(country="Q30", types=["parliament"]))
 
-        # One call for the page, one for the social-handles query it triggers.
-        assert mock.call_count == 2
+        # One call for the page, then the social-handles and web-links queries.
+        assert mock.call_count == 3
         assert [record.qid for record in results] == ["Q1", "Q2"]
 
         # The social-handles query is keyed by unique QIDs: the duplicate Q1
@@ -389,8 +391,9 @@ class TestOrganizationMultiTypeQueryShape:
             )
 
         assert [record.qid for record in results] == ["Q1", "Q2", "Q3"]
-        # One page query per stream plus one social-handles query per page.
-        assert execute.call_count == 4
+        # One page query per stream plus the social-handles and web-links
+        # queries per page.
+        assert execute.call_count == 6
 
 
 class TestOrganizationParentOrganizations:

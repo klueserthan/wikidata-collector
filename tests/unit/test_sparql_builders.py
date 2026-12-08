@@ -15,6 +15,7 @@ from wikidata_collector.query_builders.organizations_query_builder import (
 from wikidata_collector.query_builders.social_handles_query_builder import (
     build_social_handles_query,
 )
+from wikidata_collector.query_builders.web_links_query_builder import build_web_links_query
 
 
 class TestBuildPublicFiguresQuery:
@@ -585,3 +586,42 @@ class TestBuildSocialHandlesQuery:
         SOCIAL_HANDLE_PROPERTIES. A mismatch would silently drop or orphan a
         platform's handle."""
         assert set(SOCIAL_HANDLE_PROPERTIES) == set(SOCIAL_MEDIA_PLATFORMS)
+
+
+class TestBuildWebLinksQuery:
+    """Test build_web_links_query, the keyed query that fetches official
+    websites (P856) and Wikipedia articles (docs/adr/0004)."""
+
+    def test_qids_appear_in_the_values_clause(self):
+        """Every QID is rendered as `wd:Qn` inside `VALUES ?entity { }`."""
+        query = build_web_links_query(["Q42", "Q1"])
+
+        assert "VALUES ?entity { wd:Q42 wd:Q1 }" in query
+
+    def test_websites_and_articles_are_union_branches(self):
+        """Websites and Wikipedia articles are separate UNION branches, so an
+        entity's rows grow with websites + articles, not websites x articles."""
+        query = build_web_links_query(["Q42"])
+
+        assert "?entity wdt:P856 ?website" in query
+        assert "?wikipediaArticle schema:about ?entity" in query
+        assert 'wikibase:wikiGroup "wikipedia"' in query
+        assert "UNION" in query
+        assert query.splitlines()[0] == "SELECT ?entity ?website ?wikipediaArticle WHERE {"
+
+    def test_no_label_service_or_order_by(self):
+        """A lightweight keyed lookup, like the social-handles query."""
+        query = build_web_links_query(["Q42"])
+
+        assert "SERVICE" not in query
+        assert "ORDER BY" not in query
+
+    def test_invalid_qid_raises(self):
+        """A malformed QID fails validate_qid before any query is built."""
+        with pytest.raises(ValueError, match="Invalid QID format"):
+            build_web_links_query(["Q42 } UNION { ?x ?y ?z"])
+
+    def test_empty_qid_list_raises(self):
+        """An empty page has nothing to key the VALUES clause on."""
+        with pytest.raises(ValueError, match="qids must not be empty"):
+            build_web_links_query([])

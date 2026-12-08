@@ -385,10 +385,10 @@ class TestIteratePublicOrganizationsMultiTypeOverMockedHTTP:
     def _http_get(pages: list):
         """Build a `requests.get` stand-in that pops one mocked page per call.
 
-        Each real page triggers a follow-up social-handles query (identified
-        by its ``VALUES ?entity`` clause); that call is answered with an
-        empty envelope rather than popping from `pages`, since these tests
-        care about the page-query round trips, not social handles.
+        Each real page triggers follow-up social-handles and web-links queries
+        (identified by their ``VALUES ?entity`` clause); those calls are
+        answered with an empty envelope rather than popping from `pages`,
+        since these tests care about the page-query round trips.
         """
 
         def _get(url, params=None, headers=None, proxies=None, timeout=None):
@@ -419,9 +419,9 @@ class TestIteratePublicOrganizationsMultiTypeOverMockedHTTP:
                 )
             )
 
-        # Each stream's non-empty page also triggers a follow-up social-handles
-        # query, so 2 streams cost 4 HTTP round trips, not 2.
-        assert mock_get.call_count == 4
+        # Each stream's non-empty page also triggers follow-up social-handles
+        # and web-links queries, so 2 streams cost 6 HTTP round trips, not 2.
+        assert mock_get.call_count == 6
         all_queries = [call.kwargs["params"]["query"] for call in mock_get.call_args_list]
         page_queries = [query for query in all_queries if "VALUES ?entity" not in query]
         assert len(page_queries) == 2
@@ -464,5 +464,5 @@ class TestIteratePublicOrganizationsMultiTypeOverMockedHTTP:
         assert [record.qid for record in results] == ["Q10", "Q20", "Q30"]
         # Both streams' first pages are fetched (the cap is hit mid-second
         # stream); no further page beyond that is fetched. Each of those two
-        # page fetches also costs one follow-up social-handles round trip.
-        assert mock_get.call_count == 4
+        # page fetches also costs the social-handles and web-links round trips.
+        assert mock_get.call_count == 6

@@ -169,7 +169,8 @@ All query methods return Pydantic models. Key fields:
 | `countries` | `List[str]` | Nationality labels |
 | `occupations` | `List[str]` | Occupation labels |
 | `accounts` | `List[AccountEntry]` | Social media accounts |
-| `websites` | `List[WebsiteEntry]` | Associated websites |
+| `websites` | `List[WebsiteEntry]` | Official websites (P856), de-duplicated by URL |
+| `wikipedia_articles` | `List[str]` | URLs of the Wikipedia articles about the entity, any language |
 
 ### `PublicOrganizationNormalizedRecord`
 
@@ -185,7 +186,8 @@ All query methods return Pydantic models. Key fields:
 | `types` | `List[str]` | Organization type labels |
 | `parent_organizations` | `List[str]` | Parent organization QIDs from P749 (parent organization) and P361 (part of), de-duplicated; empty when none |
 | `accounts` | `List[AccountEntry]` | Social media accounts |
-| `websites` | `List[WebsiteEntry]` | Associated websites |
+| `websites` | `List[WebsiteEntry]` | Official websites (P856), de-duplicated by URL |
+| `wikipedia_articles` | `List[str]` | URLs of the Wikipedia articles about the entity, any language |
 
 ### `AffiliationRecord`
 
