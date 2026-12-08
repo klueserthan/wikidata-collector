@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from logging import getLogger
 from typing import Any, Dict, List, Literal, Optional, Type, overload
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 logger = getLogger(__name__)
 
@@ -67,41 +67,6 @@ def _merge_accounts(
     return merged
 
 
-def _merge_websites(existing: List["WebsiteEntry"], record: Any) -> List["WebsiteEntry"]:
-    """Return ``existing`` plus the record's official website, if new.
-
-    Args:
-        existing: Websites already on the normalized record.
-        record: A wiki record carrying an optional ``website`` (P856 value).
-
-    Returns:
-        A new list, deduplicated by URL.
-    """
-    url = record.website
-    if not url or any(w.url == url for w in existing):
-        return existing.copy()
-    entry = WebsiteEntry(
-        url=url, source="wikidata", retrieved_at=datetime.now(timezone.utc).isoformat()
-    )
-    return [*existing, entry]
-
-
-def _merge_articles(existing: List[str], record: Any) -> List[str]:
-    """Return ``existing`` plus the record's Wikipedia article URL, if new.
-
-    Args:
-        existing: Article URLs already on the normalized record.
-        record: A wiki record carrying an optional ``wikipedia_article``.
-
-    Returns:
-        A new list, deduplicated, in first-seen order.
-    """
-    url = record.wikipedia_article
-    if not url or url in existing:
-        return existing.copy()
-    return [*existing, url]
-
-
 # Nested models for structured data
 class WebsiteEntry(BaseModel):
     url: str
@@ -152,8 +117,6 @@ class PublicFigureWikiRecord(PublicFigureBase):
     facebook_handle: Optional[str] = None  # ?facebookHandle
     youtube_handle: Optional[str] = None  # ?youtubeHandle
     tiktok_handle: Optional[str] = None  # ?tiktokHandle
-    website: Optional[str] = None  # ?website (P856), from build_web_links_query
-    wikipedia_article: Optional[str] = None  # ?wikipediaArticle, from build_web_links_query
 
     @classmethod
     def from_wikidata(cls, item: Dict[str, Any]) -> "PublicFigureWikiRecord":
@@ -184,8 +147,6 @@ class PublicFigureWikiRecord(PublicFigureBase):
             facebook_handle=item.get("facebookHandle", {}).get("value"),
             youtube_handle=item.get("youtubeHandle", {}).get("value"),
             tiktok_handle=item.get("tiktokHandle", {}).get("value"),
-            website=item.get("website", {}).get("value"),
-            wikipedia_article=item.get("wikipediaArticle", {}).get("value"),
         )
 
 
@@ -201,7 +162,6 @@ class PublicFigureNormalizedRecord(PublicFigureBase):
     countries: List[str] = []
     occupations: List[str] = []
     websites: List[WebsiteEntry] = []
-    wikipedia_articles: List[str] = []  # article URLs, any language
     accounts: List[AccountEntry] = []
 
     def generate_pretty_string(self) -> str:
@@ -246,8 +206,6 @@ class PublicFigureNormalizedRecord(PublicFigureBase):
             image=record.image,
             countries=[record.country] if record.country else [],
             occupations=[record.occupation] if record.occupation else [],
-            websites=_merge_websites([], record),
-            wikipedia_articles=_merge_articles([], record),
             accounts=_collect_accounts(record),
         )
 
@@ -278,8 +236,6 @@ class PublicFigureNormalizedRecord(PublicFigureBase):
             image=existing.image or new_record.image,
             countries=countries,
             occupations=occupations,
-            websites=_merge_websites(existing.websites, new_record),
-            wikipedia_articles=_merge_articles(existing.wikipedia_articles, new_record),
             accounts=accounts,
         )
 
@@ -315,8 +271,6 @@ class PublicOrganizationWikiRecord(PublicOrganizationBase):
     facebook_handle: Optional[str] = None  # ?facebookHandle
     youtube_handle: Optional[str] = None  # ?youtubeHandle
     tiktok_handle: Optional[str] = None  # ?tiktokHandle
-    website: Optional[str] = None  # ?website (P856), from build_web_links_query
-    wikipedia_article: Optional[str] = None  # ?wikipediaArticle, from build_web_links_query
 
     @classmethod
     def from_wikidata(cls, item: Dict[str, Any]) -> "PublicOrganizationWikiRecord":
@@ -349,8 +303,6 @@ class PublicOrganizationWikiRecord(PublicOrganizationBase):
             facebook_handle=item.get("facebookHandle", {}).get("value"),
             youtube_handle=item.get("youtubeHandle", {}).get("value"),
             tiktok_handle=item.get("tiktokHandle", {}).get("value"),
-            website=item.get("website", {}).get("value"),
-            wikipedia_article=item.get("wikipediaArticle", {}).get("value"),
         )
 
 
@@ -366,7 +318,6 @@ class PublicOrganizationNormalizedRecord(PublicOrganizationBase):
     types: List[str] = []
     parent_organizations: List[str] = []  # QIDs via P749 (parent organization) / P361 (part of)
     websites: List[WebsiteEntry] = []
-    wikipedia_articles: List[str] = []  # article URLs, any language
     accounts: List[AccountEntry] = []
 
     def generate_pretty_string(self) -> str:
@@ -411,8 +362,6 @@ class PublicOrganizationNormalizedRecord(PublicOrganizationBase):
             countries=[record.country] if record.country else [],
             types=[record.type] if record.type else [],
             parent_organizations=[record.parent_organization] if record.parent_organization else [],
-            websites=_merge_websites([], record),
-            wikipedia_articles=_merge_articles([], record),
             accounts=_collect_accounts(record),
         )
 
@@ -450,8 +399,6 @@ class PublicOrganizationNormalizedRecord(PublicOrganizationBase):
             countries=countries,
             types=types,
             parent_organizations=parent_organizations,
-            websites=_merge_websites(existing.websites, new_record),
-            wikipedia_articles=_merge_articles(existing.wikipedia_articles, new_record),
             accounts=accounts,
         )
 
@@ -560,3 +507,41 @@ def normalize_bindings(
         results.append(current)
 
     return results
+
+
+class WebLinkRecord(BaseModel):
+    """One web link of an entity: its official website or a Wikipedia article.
+
+    Built from one row of build_web_links_query (see
+    docs/adr/0004-web-links-query.md). ``kind`` is ``"website"`` for a P856
+    value and ``"wikipedia_article"`` for the URL of a Wikipedia article about
+    the entity, in any language. Frozen, so equal links hash equal and can be
+    de-duplicated.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    qid: str  # ?entity
+    kind: Literal["website", "wikipedia_article"]
+    url: str  # ?website or ?wikipediaArticle
+
+    @classmethod
+    def from_wikidata(cls, item: Dict[str, Any]) -> "WebLinkRecord":
+        """Create a WebLinkRecord from one web-links-query binding.
+
+        Args:
+            item: One SPARQL result row of build_web_links_query.
+
+        Returns:
+            The record for that row.
+
+        Raises:
+            KeyError: If the entity is unbound, or the row binds neither a
+                website nor a Wikipedia article.
+        """
+        qid = item["entity"]["value"].split("/")[-1]
+        if "website" in item:
+            return cls(qid=qid, kind="website", url=item["website"]["value"])
+        if "wikipediaArticle" in item:
+            return cls(qid=qid, kind="wikipedia_article", url=item["wikipediaArticle"]["value"])
+        raise KeyError(f"web-links row for {qid} binds neither ?website nor ?wikipediaArticle")

@@ -18,6 +18,7 @@ EXPECTED_EXPORTS = {
     "PublicFigureNormalizedRecord",
     "PublicOrganizationNormalizedRecord",
     "AffiliationRecord",
+    "WebLinkRecord",
     "WikidataCollectorError",
     "InvalidQIDError",
     "EntityNotFoundError",
@@ -83,6 +84,7 @@ class TestClientSurface:
             "iterate_public_figures",
             "iterate_public_organizations",
             "iterate_affiliations",
+            "iterate_web_links",
             "execute_sparql_query",
         ],
     )
@@ -91,7 +93,13 @@ class TestClientSurface:
         assert callable(getattr(wikidata_collector.WikidataClient, method))
 
     @pytest.mark.parametrize(
-        "method", ["iterate_public_figures", "iterate_public_organizations", "iterate_affiliations"]
+        "method",
+        [
+            "iterate_public_figures",
+            "iterate_public_organizations",
+            "iterate_affiliations",
+            "iterate_web_links",
+        ],
     )
     def test_iterator_arguments_are_keyword_only(self, method: str):
         """Keyword-only filters keep call sites readable and order-independent."""
@@ -123,6 +131,7 @@ class TestClientSurface:
             ),
             ("iterate_public_organizations", {"country", "types", "max_results", "lang"}),
             ("iterate_affiliations", {"person_qids", "properties", "lang"}),
+            ("iterate_web_links", {"qids"}),
         ],
     )
     def test_iterator_filter_vocabulary_is_stable(self, method: str, expected: set):
@@ -147,3 +156,11 @@ class TestAffiliationRecordShape:
             "start_date",
             "end_date",
         }
+
+
+class TestWebLinkRecordShape:
+    """The web-link record's fields are what consumers persist."""
+
+    def test_fields_are_entity_kind_and_url(self):
+        """One record per link: the entity, which kind of link, and its URL."""
+        assert set(wikidata_collector.WebLinkRecord.model_fields) == {"qid", "kind", "url"}

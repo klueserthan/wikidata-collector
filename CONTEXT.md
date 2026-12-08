@@ -30,6 +30,10 @@ Shared vocabulary for wikidata-collector. Use these terms exactly in code, docs,
 - **Affiliation record** (`AffiliationRecord`) — one Affiliation: `person_qid`,
   `organization_qid`, `organization_label`, `property` (the PID) and `start_date` / `end_date`.
   Built by folding the affiliations query's rows by statement, not by `normalize_bindings`.
+- **Web link record** (`WebLinkRecord`) — one Web link of an entity, person or organization:
+  `qid`, `kind` (`website` for an official website, P856; `wikipedia_article` for a Wikipedia
+  article about it, any language) and `url`. Built one per row of the web-links query, not by
+  `normalize_bindings`.
 - **Normalization** — folding consecutive same-QID SPARQL rows into one Normalized record via the
   record family's `from_wikidata` / `from_wikidata_record` / `add_from_wikidata_record` protocol.
   The single entry point is `models.normalize_bindings`.

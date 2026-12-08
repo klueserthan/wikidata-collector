@@ -19,7 +19,6 @@ from wikidata_collector.models import (
     PublicFigureNormalizedRecord,
     PublicOrganizationNormalizedRecord,
 )
-from wikidata_collector.query_builders.web_links_query_builder import build_web_links_query
 
 
 @pytest.mark.live
@@ -150,23 +149,22 @@ class TestLiveSparqlConnectivity:
             "Expected at least one result with a non-empty accounts list"
         )
 
-    def test_web_links_query_passes_the_live_endpoint(self):
+    def test_iterate_web_links_live_endpoint(self):
         """
-        The keyed web-links query (docs/adr/0004) is a new query shape, so it
-        must be shown to pass Wikidata's edge WAF on GET, as the
-        social-handles query was (docs/adr/0002). Douglas Adams (Q42) has an
+        The web-links query (docs/adr/0004) is a new query shape, so it must be
+        shown to pass Wikidata's edge WAF on GET. Douglas Adams (Q42) has an
         official website and an English Wikipedia article.
         """
         config = WikidataCollectorConfig(proxy_list=[], sparql_timeout_seconds=55, max_retries=1)
         client = WikidataClient(config)
 
-        result, _ = client.execute_sparql_query(build_web_links_query(["Q42", "Q1"]))
+        records = list(client.iterate_web_links(qids=["Q42", "Q1"]))
 
-        rows = result["results"]["bindings"]
-        websites = {row["website"]["value"] for row in rows if "website" in row}
-        articles = {row["wikipediaArticle"]["value"] for row in rows if "wikipediaArticle" in row}
-        assert websites, "Expected Q42 to have an official website (P856)"
-        assert "https://en.wikipedia.org/wiki/Douglas_Adams" in articles
+        q42 = [r for r in records if r.qid == "Q42"]
+        assert any(r.kind == "website" for r in q42), "Expected Q42 to have a P856 website"
+        assert any(r.url == "https://en.wikipedia.org/wiki/Douglas_Adams" for r in q42), (
+            "Expected Q42's English Wikipedia article"
+        )
 
     def test_iterate_public_organizations_newspapers_in_switzerland_live_endpoint(self):
         """

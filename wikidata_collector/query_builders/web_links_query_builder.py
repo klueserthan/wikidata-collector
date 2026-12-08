@@ -1,17 +1,13 @@
 """SPARQL query builder for official websites and Wikipedia articles.
 
-Discovery downstream decides whether a social account belongs to an entity
-by a link between the two: the entity's official website (P856) or one of its
-Wikipedia articles names the account, or the account's profile points back at
-that website. Those links have to come from Wikidata alongside the handles.
+A consumer that looks for an entity's social accounts accepts one only when
+a link ties it to the entity: the official website (P856) or a Wikipedia
+article names the account, or the account points back at the website. So it
+needs those links for entities it already holds, keyed by QID like the
+affiliations lookup (docs/adr/0003-affiliations-query.md).
 
-They are a separate, `VALUES`-keyed query rather than more `OPTIONAL`s on the
-social-handles query for two reasons. Wikidata's edge WAF rejects some
-combinations of properties in one query shape
-(docs/adr/0002-social-handles-second-query.md), so the measured-safe
-social-handles shape is left as it is. And an entity has one row per
-combination of its OPTIONAL values: dozens of Wikipedia articles times its
-handles would multiply rows, while two `UNION` branches only add them. See
+Two `UNION` branches give each row exactly one link: an entity's rows grow
+with its websites plus its articles, never their product. See
 docs/adr/0004-web-links-query.md.
 """
 

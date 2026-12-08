@@ -228,9 +228,7 @@ class TestFetchSeam:
         )
         social = sparql_response([])
         with patch.object(
-            client,
-            "execute_sparql_query",
-            side_effect=[(page, "direct"), (social, "direct"), (sparql_response([]), "direct")],
+            client, "execute_sparql_query", side_effect=[(page, "direct"), (social, "direct")]
         ):
             records, used_proxy = client.get_public_figures()
 
@@ -278,13 +276,11 @@ class TestFetchSeamSocialHandles:
         )
         social = sparql_response([])
         with patch.object(
-            client,
-            "execute_sparql_query",
-            side_effect=[(page, "direct"), (social, "direct"), (sparql_response([]), "direct")],
+            client, "execute_sparql_query", side_effect=[(page, "direct"), (social, "direct")]
         ) as execute:
             client.get_public_figures()
 
-        assert execute.call_count == 3
+        assert execute.call_count == 2
         first_query = execute.call_args_list[0].args[0]
         second_query = execute.call_args_list[1].args[0]
         assert "VALUES ?entity" not in first_query
@@ -308,7 +304,7 @@ class TestFetchSeamSocialHandles:
         with patch.object(
             client,
             "execute_sparql_query",
-            side_effect=[(page, "proxy-a"), (social, "proxy-b"), (sparql_response([]), "proxy-c")],
+            side_effect=[(page, "proxy-a"), (social, "proxy-b")],
         ):
             _, used_proxy = client.get_public_figures()
 
@@ -338,9 +334,7 @@ class TestFetchSeamSocialHandles:
             ]
         )
         with patch.object(
-            client,
-            "execute_sparql_query",
-            side_effect=[(page, "direct"), (social, "direct"), (sparql_response([]), "direct")],
+            client, "execute_sparql_query", side_effect=[(page, "direct"), (social, "direct")]
         ):
             records, _ = client.get_public_figures()
 
@@ -348,72 +342,6 @@ class TestFetchSeamSocialHandles:
         handles = {account.handle for account in records[0].accounts}
         assert handles == {"douglasadams", "douglasadams_official"}
         assert len(records[0].accounts) == 2
-
-
-class TestFetchSeamWebLinks:
-    """`_fetch_page` fetches official websites and Wikipedia articles in a
-    third query keyed by the page's QIDs (docs/adr/0004)."""
-
-    def test_a_non_empty_page_triggers_a_web_links_query_keyed_by_its_qids(self, make_client):
-        """The third call is the web-links query, with the page's unique QIDs."""
-        client = make_client()
-        page = sparql_response(
-            [figure_binding("Q42", "Douglas Adams"), figure_binding("Q42", "Douglas Adams")]
-        )
-        empty = sparql_response([])
-        with patch.object(
-            client,
-            "execute_sparql_query",
-            side_effect=[(page, "direct"), (empty, "direct"), (empty, "direct")],
-        ) as execute:
-            client.get_public_figures()
-
-        assert execute.call_count == 3
-        links_query = execute.call_args_list[2].args[0]
-        assert "wdt:P856" in links_query
-        assert links_query.count("wd:Q42") == 1
-
-    def test_web_links_are_merged_into_the_normalized_record(self, make_client):
-        """Website and article rows land on the record next to its handles."""
-        client = make_client()
-        page = sparql_response(
-            [
-                figure_binding("Q42", "Douglas Adams", occupationLabel="writer"),
-                figure_binding("Q42", "Douglas Adams", occupationLabel="humorist"),
-            ]
-        )
-        social = sparql_response(
-            [
-                {
-                    "entity": {"value": f"{WIKIDATA_ENTITY_PREFIX}Q42"},
-                    "instagramHandle": {"value": "douglasadams"},
-                }
-            ]
-        )
-        links = sparql_response(
-            [
-                {
-                    "entity": {"value": f"{WIKIDATA_ENTITY_PREFIX}Q42"},
-                    "website": {"value": "https://douglasadams.com/"},
-                },
-                {
-                    "entity": {"value": f"{WIKIDATA_ENTITY_PREFIX}Q42"},
-                    "wikipediaArticle": {"value": "https://en.wikipedia.org/wiki/Douglas_Adams"},
-                },
-            ]
-        )
-        with patch.object(
-            client,
-            "execute_sparql_query",
-            side_effect=[(page, "direct"), (social, "direct"), (links, "direct")],
-        ):
-            records, _ = client.get_public_figures()
-
-        [record] = records
-        assert [a.handle for a in record.accounts] == ["douglasadams"]
-        assert [w.url for w in record.websites] == ["https://douglasadams.com/"]
-        assert record.wikipedia_articles == ["https://en.wikipedia.org/wiki/Douglas_Adams"]
-        assert record.occupations == ["writer", "humorist"]
 
 
 class TestMergeSocialBindings:

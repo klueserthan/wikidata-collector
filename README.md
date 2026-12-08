@@ -107,6 +107,19 @@ QID and property is validated before any query is built; an unknown property
 raises `InvalidFilterError`, a malformed QID `InvalidQIDError`. See
 [`docs/adr/0003-affiliations-query.md`](docs/adr/0003-affiliations-query.md).
 
+#### `client.iterate_web_links(...)`
+
+```python
+for link in client.iterate_web_links(qids=["Q42", "Q49762"]):  # persons or organizations
+    print(link.qid, link.kind, link.url)  # kind: "website" or "wikipedia_article"
+```
+
+Yields one `WebLinkRecord` per distinct link: each official website (P856) and
+the URL of each Wikipedia article about the entity, in every language. QIDs are
+looked up in batches of `web_links_batch_size` (default 100), one SPARQL request
+per batch; a malformed QID raises `InvalidQIDError` before any request. See
+[`docs/adr/0004-web-links-query.md`](docs/adr/0004-web-links-query.md).
+
 ### Low-Level Page Methods
 
 For manual pagination control. Return `(List[NormalizedRecord], proxy_used_str)`.
@@ -169,8 +182,7 @@ All query methods return Pydantic models. Key fields:
 | `countries` | `List[str]` | Nationality labels |
 | `occupations` | `List[str]` | Occupation labels |
 | `accounts` | `List[AccountEntry]` | Social media accounts |
-| `websites` | `List[WebsiteEntry]` | Official websites (P856), de-duplicated by URL |
-| `wikipedia_articles` | `List[str]` | URLs of the Wikipedia articles about the entity, any language |
+| `websites` | `List[WebsiteEntry]` | Associated websites |
 
 ### `PublicOrganizationNormalizedRecord`
 
@@ -186,8 +198,7 @@ All query methods return Pydantic models. Key fields:
 | `types` | `List[str]` | Organization type labels |
 | `parent_organizations` | `List[str]` | Parent organization QIDs from P749 (parent organization) and P361 (part of), de-duplicated; empty when none |
 | `accounts` | `List[AccountEntry]` | Social media accounts |
-| `websites` | `List[WebsiteEntry]` | Official websites (P856), de-duplicated by URL |
-| `wikipedia_articles` | `List[str]` | URLs of the Wikipedia articles about the entity, any language |
+| `websites` | `List[WebsiteEntry]` | Associated websites |
 
 ### `AffiliationRecord`
 
@@ -199,6 +210,14 @@ All query methods return Pydantic models. Key fields:
 | `property` | `str` | Affiliation property PID (`"P102"` or `"P108"`) |
 | `start_date` | `Optional[datetime]` | Spell start (P580), `None` if absent |
 | `end_date` | `Optional[datetime]` | Spell end (P582), `None` if absent |
+
+### `WebLinkRecord`
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `qid` | `str` | Entity QID (person or organization) |
+| `kind` | `"website"` or `"wikipedia_article"` | Official website (P856) or a Wikipedia article |
+| `url` | `str` | The link |
 
 Both entity models have a `.generate_pretty_string()` method for human-readable output and a `.id` property alias for `.qid`.
 
@@ -220,6 +239,7 @@ MAX_RETRIES=3                         # Retry attempts (default: 3)
 PROXY_COOLDOWN_SECONDS=300            # Failed proxy cooldown (default: 300)
 DEFAULT_LIMIT=15                      # Page size for iterators (default: 15)
 AFFILIATIONS_BATCH_SIZE=100           # Person QIDs per affiliations query (default: 100)
+WEB_LINKS_BATCH_SIZE=100              # QIDs per web-links query (default: 100)
 ```
 
 ### Programmatic

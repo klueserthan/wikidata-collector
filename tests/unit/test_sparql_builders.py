@@ -589,8 +589,8 @@ class TestBuildSocialHandlesQuery:
 
 
 class TestBuildWebLinksQuery:
-    """Test build_web_links_query, the keyed query that fetches official
-    websites (P856) and Wikipedia articles (docs/adr/0004)."""
+    """Test build_web_links_query, the QID-keyed lookup of official websites
+    (P856) and Wikipedia articles (docs/adr/0004)."""
 
     def test_qids_appear_in_the_values_clause(self):
         """Every QID is rendered as `wd:Qn` inside `VALUES ?entity { }`."""
@@ -599,8 +599,7 @@ class TestBuildWebLinksQuery:
         assert "VALUES ?entity { wd:Q42 wd:Q1 }" in query
 
     def test_websites_and_articles_are_union_branches(self):
-        """Websites and Wikipedia articles are separate UNION branches, so an
-        entity's rows grow with websites + articles, not websites x articles."""
+        """Each row carries one website or one article, never a combination."""
         query = build_web_links_query(["Q42"])
 
         assert "?entity wdt:P856 ?website" in query
@@ -622,6 +621,6 @@ class TestBuildWebLinksQuery:
             build_web_links_query(["Q42 } UNION { ?x ?y ?z"])
 
     def test_empty_qid_list_raises(self):
-        """An empty page has nothing to key the VALUES clause on."""
+        """An empty batch has nothing to key the VALUES clause on."""
         with pytest.raises(ValueError, match="qids must not be empty"):
             build_web_links_query([])

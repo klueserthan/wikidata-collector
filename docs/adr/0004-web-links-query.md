@@ -1,8 +1,8 @@
-# ADR 0004: Official websites and Wikipedia articles fetched by a third keyed query
+# ADR 0004: Official websites and Wikipedia articles by a VALUES-batched lookup
 
 ## Status
 
-Proposed (2026-12-08)
+Accepted (2026-12-08). The query shape passed the live endpoint on GET in under 2 s.
 
 ## Context
 
@@ -10,38 +10,36 @@ The ambizione collector looks for social accounts of entities that Wikidata give
 It accepts an account only when a link ties the account to the entity: the entity's official
 website or one of its Wikipedia articles names the account, or the account's profile points
 back at the entity's website. A name match alone is not enough. A name search plus an LLM judge
-wrote wrong-person facts for about 10% of people in the collector's enrichment stage, mostly at
-high confidence.
+wrote wrong-person facts for about 10% of people in the collector's enrichment stage.
 
-That rule needs two things from Wikidata that this library did not return: the official website
-(P856) and the Wikipedia articles about the entity. `websites` existed on both normalized records
-but was never filled.
+The consumer already holds the entities it cares about, persons and organizations, as QIDs.
+Most were ingested long ago, so links that arrive only with a fresh ingest page would never
+reach them.
 
 ## Decision
 
-`_fetch_page` makes a third request for every non-empty page: `build_web_links_query`, keyed by
-`VALUES ?entity { ... }` on the page's QIDs like the social-handles query (ADR 0002). It has two
-`UNION` branches:
+A lookup keyed on QIDs, following ADR 0003. `WikidataClient.iterate_web_links(qids=...)` yields
+one `WebLinkRecord(qid, kind, url)` per distinct link. `build_web_links_query` is a
+`VALUES ?entity { ... }`-keyed query with two `UNION` branches:
 
-- `?entity wdt:P856 ?website`
+- `?entity wdt:P856 ?website` (kind `website`)
 - `?wikipediaArticle schema:about ?entity; schema:isPartOf ?wiki. ?wiki wikibase:wikiGroup "wikipedia"`
+  (kind `wikipedia_article`, every language)
 
-Every row carries one website or one article. The rows join the social-handles rows before
-`_merge_social_bindings`. Each link row therefore adds one merged row per page row and does not
-multiply with the handles. The records gain `website` / `wikipedia_article` on the wiki records,
-and `websites` (now filled, source `wikidata`) / `wikipedia_articles` on the normalized records.
+Every row carries exactly one link, so an entity's rows grow with websites plus articles, never
+their product. QIDs are validated before any query, de-duplicated, and sent in batches of
+`web_links_batch_size` (default 100, `WEB_LINKS_BATCH_SIZE`).
 
-### Why not more OPTIONALs on the social-handles query
+### Rejected: a third request per entity page
 
-- The edge WAF rejects some combinations of properties within one query shape (ADR 0002). The
-  social-handles shape is measured safe, so it stays exactly as it is.
-- An entity has one row per combination of its OPTIONAL values. Forty Wikipedia articles times
-  two handles is eighty rows before the page cross-product. Two UNION branches give forty-two.
+An earlier draft of this change added the query to `_fetch_page` and filled the normalized
+records' `websites`. That costs a request on every page for consumers that do not want links, and
+it reaches only entities ingested from then on. A QID-keyed lookup serves both new and existing
+entities. `websites` on the normalized records stays unfilled, as before.
 
 ## Consequences
 
-- A non-empty page costs three round trips instead of two.
-- The query shape is new to the WAF. A live test (`pytest -m live`,
-  `test_web_links_query_passes_the_live_endpoint`) must pass before this ships.
-- A well-known entity can have 300+ articles. The rows stay additive, so a page of 50 such
-  entities is still bounded, but it is the largest of the three responses.
+- A well-known entity can have 300+ articles. The rows stay additive, and a batch of 100 is
+  bounded, but this is the largest response per QID of the keyed lookups.
+- A new query shape against the edge WAF is guarded by a live test
+  (`test_iterate_web_links_live_endpoint`).

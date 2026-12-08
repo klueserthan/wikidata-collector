@@ -44,6 +44,7 @@ from .models import (
     PublicFigureWikiRecord,
     PublicOrganizationNormalizedRecord,
     PublicOrganizationWikiRecord,
+    WebLinkRecord,
     normalize_bindings,
 )
 from .proxy import ProxyManager, validate_proxy_list
@@ -452,6 +453,28 @@ def _earliest(a: Optional[datetime], b: Optional[datetime]) -> Optional[datetime
 def _latest(a: Optional[datetime], b: Optional[datetime]) -> Optional[datetime]:
     """Return the later of two optional dates, or whichever one is set."""
     return max(a, b) if a and b else a or b
+
+
+def _validate_web_link_qids(qids: Any) -> List[str]:
+    """Validate and canonicalize `iterate_web_links` QIDs, all before any query.
+
+    Args:
+        qids: The caller's entity QIDs.
+
+    Returns:
+        Stripped QIDs, de-duplicated in first-appearance order.
+
+    Raises:
+        InvalidFilterError: If ``qids`` is not a list of strings.
+        InvalidQIDError: If a QID is malformed.
+    """
+    validated: Dict[str, None] = {}
+    for qid in _require_string_list("qids", qids):
+        try:
+            validated[validate_qid(qid.strip())] = None
+        except ValueError as e:
+            raise InvalidQIDError(str(e)) from e
+    return list(validated)
 
 
 def _normalize_affiliation_bindings(bindings: List[Dict[str, Any]]) -> List[AffiliationRecord]:
@@ -953,16 +976,7 @@ class WikidataClient:
             social_query = build_social_handles_query(qids)
             social_result, _ = self.execute_sparql_query(social_query, override_proxies)
             social_bindings = social_result.get("results", {}).get("bindings", [])
-            # Official websites and Wikipedia articles come from a third keyed
-            # query (docs/adr/0004-web-links-query.md). Its rows join the
-            # social rows, so each adds one merged row per page row rather
-            # than multiplying with the handles.
-            links_query = build_web_links_query(qids)
-            links_result, _ = self.execute_sparql_query(links_query, override_proxies)
-            links_bindings = links_result.get("results", {}).get("bindings", [])
-            bindings = _merge_social_bindings(
-                bindings, social_bindings + links_bindings, spec.entity_var
-            )
+            bindings = _merge_social_bindings(bindings, social_bindings, spec.entity_var)
 
         return spec.normalize(bindings), used_proxy
 
@@ -1398,3 +1412,32 @@ class WikidataClient:
             yield from _normalize_affiliation_bindings(
                 result.get("results", {}).get("bindings", [])
             )
+
+    def iterate_web_links(self, *, qids: List[str]) -> Iterator[WebLinkRecord]:
+        """Yield each entity's official websites and Wikipedia articles.
+
+        Works for persons and organizations alike. QIDs are looked up in
+        `VALUES`-keyed batches of `config.web_links_batch_size`, one SPARQL
+        request per batch (see docs/adr/0004-web-links-query.md).
+
+        Args:
+            qids: Entity QIDs (e.g. ``["Q42"]``).
+
+        Yields:
+            WebLinkRecord: One record per distinct (QID, kind, URL).
+
+        Raises:
+            InvalidQIDError: If a QID is malformed.
+            InvalidFilterError: If ``qids`` is not a list of strings.
+            QueryExecutionError: If upstream query execution fails
+        """
+        validated = _validate_web_link_qids(qids)
+        batch_size = self.config.web_links_batch_size
+        for offset in range(0, len(validated), batch_size):
+            query = build_web_links_query(validated[offset : offset + batch_size])
+            result, _ = self.execute_sparql_query(query)
+            records = (
+                WebLinkRecord.from_wikidata(row)
+                for row in result.get("results", {}).get("bindings", [])
+            )
+            yield from dict.fromkeys(records)
