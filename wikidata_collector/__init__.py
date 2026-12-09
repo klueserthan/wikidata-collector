@@ -22,6 +22,7 @@ from .models import (
     AffiliationRecord,
     PublicFigureNormalizedRecord,
     PublicOrganizationNormalizedRecord,
+    WebLinkRecord,
 )
 
 __version__ = version("wikidata-collector")
@@ -30,6 +31,7 @@ __all__ = [
     "PublicFigureNormalizedRecord",
     "PublicOrganizationNormalizedRecord",
     "AffiliationRecord",
+    "WebLinkRecord",
     "WikidataCollectorError",
     "InvalidQIDError",
     "EntityNotFoundError",

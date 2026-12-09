@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from logging import getLogger
 from typing import Any, Dict, List, Literal, Optional, Type, overload
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 logger = getLogger(__name__)
 
@@ -507,3 +507,41 @@ def normalize_bindings(
         results.append(current)
 
     return results
+
+
+class WebLinkRecord(BaseModel):
+    """One web link of an entity: its official website or a Wikipedia article.
+
+    Built from one row of build_web_links_query (see
+    docs/adr/0004-web-links-query.md). ``kind`` is ``"website"`` for a P856
+    value and ``"wikipedia_article"`` for the URL of a Wikipedia article about
+    the entity, in any language. Frozen, so equal links hash equal and can be
+    de-duplicated.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    qid: str  # ?entity
+    kind: Literal["website", "wikipedia_article"]
+    url: str  # ?website or ?wikipediaArticle
+
+    @classmethod
+    def from_wikidata(cls, item: Dict[str, Any]) -> "WebLinkRecord":
+        """Create a WebLinkRecord from one web-links-query binding.
+
+        Args:
+            item: One SPARQL result row of build_web_links_query.
+
+        Returns:
+            The record for that row.
+
+        Raises:
+            KeyError: If the entity is unbound, or the row binds neither a
+                website nor a Wikipedia article.
+        """
+        qid = item["entity"]["value"].split("/")[-1]
+        if "website" in item:
+            return cls(qid=qid, kind="website", url=item["website"]["value"])
+        if "wikipediaArticle" in item:
+            return cls(qid=qid, kind="wikipedia_article", url=item["wikipediaArticle"]["value"])
+        raise KeyError(f"web-links row for {qid} binds neither ?website nor ?wikipediaArticle")

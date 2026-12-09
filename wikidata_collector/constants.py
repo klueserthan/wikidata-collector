@@ -122,6 +122,10 @@ SOCIAL_HANDLE_PROPERTIES = {
     "tiktok": "P7085",
 }
 
+# Official website (P856), fetched with Wikipedia articles by the keyed
+# web-links query (docs/adr/0004-web-links-query.md).
+OFFICIAL_WEBSITE_PROPERTY = "P856"
+
 # Supported affiliation properties (person -> organization statements read as
 # spells with P580 / P582 qualifiers). Keys are the public `properties`
 # vocabulary (see CONTEXT.md); the mapped PIDs are also accepted directly, and

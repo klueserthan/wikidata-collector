@@ -66,6 +66,7 @@ class WikidataCollectorConfig:
         proxy_deep_sleep_seconds: Optional[int] = None,
         proxy_deep_sleep_max_failures: Optional[int] = None,
         affiliations_batch_size: Optional[int] = None,
+        web_links_batch_size: Optional[int] = None,
     ):
         """Initialize configuration.
 
@@ -95,10 +96,12 @@ class WikidataCollectorConfig:
                 ProxyUnavailableError (default: 3)
             affiliations_batch_size: Person QIDs per `iterate_affiliations` query
                 (its VALUES batch); must be >= 1 (default: 100)
+            web_links_batch_size: QIDs per `iterate_web_links` query (its VALUES
+                batch); must be >= 1 (default: 100)
 
         Raises:
             ValueError: If an environment variable is not numeric, or if
-                `affiliations_batch_size` is below 1.
+                `affiliations_batch_size` or `web_links_batch_size` is below 1.
         """
         self.contact_email = contact_email or os.getenv("CONTACT_EMAIL", "not-provided")
         self.wikidata_sparql_url = wikidata_sparql_url or os.getenv(
@@ -173,6 +176,15 @@ class WikidataCollectorConfig:
             raise ValueError(
                 f"affiliations_batch_size must be >= 1, got {self.affiliations_batch_size}"
             )
+
+        # Web-links query settings
+        self.web_links_batch_size = (
+            web_links_batch_size
+            if web_links_batch_size is not None
+            else int(os.getenv("WEB_LINKS_BATCH_SIZE", "100"))
+        )
+        if self.web_links_batch_size < 1:
+            raise ValueError(f"web_links_batch_size must be >= 1, got {self.web_links_batch_size}")
 
     def get_user_agent(self) -> str:
         """Get User-Agent string for Wikidata requests.

@@ -149,6 +149,23 @@ class TestLiveSparqlConnectivity:
             "Expected at least one result with a non-empty accounts list"
         )
 
+    def test_iterate_web_links_live_endpoint(self):
+        """
+        The web-links query (docs/adr/0004) is a new query shape, so it must be
+        shown to pass Wikidata's edge WAF on GET. Douglas Adams (Q42) has an
+        official website and an English Wikipedia article.
+        """
+        config = WikidataCollectorConfig(proxy_list=[], sparql_timeout_seconds=55, max_retries=1)
+        client = WikidataClient(config)
+
+        records = list(client.iterate_web_links(qids=["Q42", "Q1"]))
+
+        q42 = [r for r in records if r.qid == "Q42"]
+        assert any(r.kind == "website" for r in q42), "Expected Q42 to have a P856 website"
+        assert any(r.url == "https://en.wikipedia.org/wiki/Douglas_Adams" for r in q42), (
+            "Expected Q42's English Wikipedia article"
+        )
+
     def test_iterate_public_organizations_newspapers_in_switzerland_live_endpoint(self):
         """
         Live smoke test for a single-type organization query.
