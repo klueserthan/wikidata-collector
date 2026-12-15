@@ -24,7 +24,10 @@ one `WebLinkRecord(qid, kind, url)` per distinct link. `build_web_links_query` i
 
 - `?entity wdt:P856 ?website` (kind `website`)
 - `?wikipediaArticle schema:about ?entity; schema:isPartOf ?wiki. ?wiki wikibase:wikiGroup "wikipedia"`
-  (kind `wikipedia_article`, every language)
+  (kind `wikipedia_article`, every language), with `hint:Prior hint:runLast true` after
+  `schema:isPartOf`. Without it Blazegraph joins every Wikipedia's sitelinks before the
+  `VALUES` list: 20 QIDs took 30 s and a batch of 100 timed out (measured 2026-12-15); with
+  it, 100 QIDs answer in about 6 s.
 
 Every row carries exactly one link, so an entity's rows grow with websites plus articles, never
 their product. QIDs are validated before any query, de-duplicated, and sent in batches of
