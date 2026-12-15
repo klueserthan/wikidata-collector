@@ -608,6 +608,15 @@ class TestBuildWebLinksQuery:
         assert "UNION" in query
         assert query.splitlines()[0] == "SELECT ?entity ?website ?wikipediaArticle WHERE {"
 
+    def test_wiki_group_filter_runs_after_the_entity_join(self):
+        """Blazegraph otherwise starts from every Wikipedia's sitelinks and
+        times out on a 100-QID batch; the hint keeps the VALUES join first."""
+        lines = build_web_links_query(["Q42"]).splitlines()
+
+        hint = lines.index("    hint:Prior hint:runLast true.")
+        assert "schema:isPartOf ?wiki." in lines[hint - 1]
+        assert 'wikibase:wikiGroup "wikipedia"' in lines[hint + 1]
+
     def test_no_label_service_or_order_by(self):
         """A lightweight keyed lookup, like the social-handles query."""
         query = build_web_links_query(["Q42"])
