@@ -46,6 +46,9 @@ def build_web_links_query(qids: List[str]) -> str:
         f"  {{ ?entity wdt:{OFFICIAL_WEBSITE_PROPERTY} ?website. }}\n"
         "  UNION\n"
         "  { ?wikipediaArticle schema:about ?entity; schema:isPartOf ?wiki.\n"
+        # Without the hint Blazegraph starts from every Wikipedia's sitelinks
+        # and a 100-QID batch times out; with it, it stays a keyed lookup.
+        "    hint:Prior hint:runLast true.\n"
         '    ?wiki wikibase:wikiGroup "wikipedia". }\n'
         "}"
     )
